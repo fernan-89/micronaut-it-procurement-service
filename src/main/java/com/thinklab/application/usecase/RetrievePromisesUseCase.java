@@ -1,7 +1,8 @@
 package com.thinklab.application.usecase;
 
-import com.thinklab.application.dto.response.PromiseResponse;
-import com.thinklab.domain.model.Promise;
+import com.thinklab.kit.promises.PromiseSelection;
+import com.thinklab.kit.promises.PromiseResponse;
+import com.thinklab.kit.promises.Promise;
 import com.thinklab.domain.model.PurchaseOrder;
 import com.thinklab.domain.model.PurchaseOrder.Status;
 import com.thinklab.domain.repository.PurchaseOrderRepository;

@@ -1,6 +1,6 @@
 package com.thinklab.application.usecase;
 
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.domain.exception.ProcurementAccessDeniedException;
 import com.thinklab.domain.model.Money.Currency;
 import com.thinklab.domain.model.PurchaseOrder;
