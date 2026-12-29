@@ -9,6 +9,7 @@ import com.thinklab.application.dto.response.ApprovalBandResponse;
 import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.application.dto.response.AuditEntryResponse;
 import com.thinklab.application.dto.response.PurchaseOrderResponse;
+import com.thinklab.application.dto.response.PurchaseOrderSummaryResponse;
 import com.thinklab.application.dto.response.ReceiptResponse;
 import com.thinklab.application.usecase.InitiateApprovalBandUseCase;
 import com.thinklab.application.usecase.RetireApprovalBandUseCase;
@@ -18,6 +19,7 @@ import com.thinklab.application.usecase.CaptureApprovalDecisionUseCase;
 import com.thinklab.application.usecase.ControlPurchaseOrderUseCase;
 import com.thinklab.application.usecase.InitiatePurchaseOrderUseCase;
 import com.thinklab.application.usecase.ReportReceiptUseCase;
+import com.thinklab.application.usecase.RetrievePurchaseOrderSummaryUseCase;
 import com.thinklab.application.usecase.RetrievePurchaseOrderTrailsUseCase;
 import com.thinklab.application.usecase.RetrievePurchaseOrderUseCase;
 import com.thinklab.application.usecase.RetrievePurchaseOrdersUseCase;
@@ -73,6 +75,7 @@ public class ProcurementController {
     private final RetrievePurchaseOrderTrailsUseCase trails;
 
     private final RetrievePromisesUseCase retrievePromises;
+    private final RetrievePurchaseOrderSummaryUseCase retrieveSummary;
     private final InitiateApprovalBandUseCase initiateBand;
     private final RetrieveApprovalBandsUseCase retrieveBands;
     private final RetireApprovalBandUseCase retireBand;
@@ -81,7 +84,8 @@ public class ProcurementController {
                                  UpdatePurchaseOrderUseCase update, SubmitPurchaseOrderUseCase submit, CaptureApprovalDecisionUseCase captureDecision,
                                  ControlPurchaseOrderUseCase control, ReportReceiptUseCase receive, RetrievePurchaseOrderTrailsUseCase trails,
             RetrievePromisesUseCase retrievePromises, InitiateApprovalBandUseCase initiateBand, RetrieveApprovalBandsUseCase retrieveBands,
-                                 RetireApprovalBandUseCase retireBand) {
+                                 RetireApprovalBandUseCase retireBand, RetrievePurchaseOrderSummaryUseCase retrieveSummary) {
+        this.retrieveSummary = retrieveSummary;
         this.retrievePromises = retrievePromises;
         this.initiateBand = initiateBand;
         this.retrieveBands = retrieveBands;
@@ -121,6 +125,12 @@ public class ProcurementController {
                                                          @QueryValue @Nullable Fulfilment fulfilment, @QueryValue @Nullable Boolean late, @QueryValue @Nullable Integer changedWithinDays,
                                                          @QueryValue @Nullable Integer limit) {
         return Mono.defer(() -> retrieveAll.execute(UUID.fromString(tenantId), status, vendorId, currency, fulfilment, late, changedWithinDays, limit, role).collectList());
+    }
+
+    /** Behavior Qualifier: {@code summary/retrieve}. How many orders the tenant has, by status, and how many are late now: all of them are counted. */
+    @Get("/summary/retrieve")
+    public Mono<PurchaseOrderSummaryResponse> summary(@Header(TENANT_HEADER) @NotBlank String tenantId, @Header(ROLE_HEADER) @Nullable String role) {
+        return Mono.defer(() -> retrieveSummary.execute(UUID.fromString(tenantId), role));
     }
 
     /**

@@ -5,6 +5,7 @@ import com.thinklab.application.dto.request.InitiatePurchaseOrderRequest;
 import com.thinklab.application.dto.request.LineRequest;
 import com.thinklab.application.dto.request.ReceiveRequest;
 import com.thinklab.application.dto.request.UpdatePurchaseOrderRequest;
+import com.thinklab.application.dto.response.PurchaseOrderSummaryResponse;
 import com.thinklab.application.mapper.ProcurementMapper;
 import com.thinklab.domain.exception.ApprovalUnavailableException;
 import com.thinklab.domain.exception.DuplicatePurchaseOrderException;
@@ -17,6 +18,7 @@ import com.thinklab.domain.model.PurchaseOrder.Category;
 import com.thinklab.domain.model.PurchaseOrder.Fulfilment;
 import com.thinklab.domain.model.PurchaseOrder.NewLine;
 import com.thinklab.domain.model.PurchaseOrder.Status;
+import com.thinklab.domain.model.PurchaseOrderCounts;
 import com.thinklab.domain.port.ApprovalServicePort;
 import com.thinklab.domain.port.ApprovalServicePort.ApprovalOutcome;
 import com.thinklab.domain.port.ApprovalServicePort.DecisionOutcome;
@@ -39,6 +41,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -104,6 +107,17 @@ class ProcurementUseCasesTest {
         order.approve("cab");
         order.place("b", NOW);
         return order;
+    }
+
+    @Test
+    @DisplayName("the summary is what the store counted, judged today, with the total of the statuses; a requester is refused before the store is asked")
+    void summary() {
+        when(repository.count(org, TODAY)).thenReturn(Mono.just(new PurchaseOrderCounts(Map.of(Status.ORDERED, 1200L, Status.DRAFT, 3L), 7)));
+        RetrievePurchaseOrderSummaryUseCase useCase = new RetrievePurchaseOrderSummaryUseCase(repository, clock);
+
+        StepVerifier.create(useCase.execute(org, STAFF)).expectNext(new PurchaseOrderSummaryResponse(1203, Map.of("ORDERED", 1200L, "DRAFT", 3L), 7)).verifyComplete();
+        StepVerifier.create(useCase.execute(org, REQUESTER)).expectError(ProcurementAccessDeniedException.class).verify();
+        verify(repository, times(1)).count(any(), any());
     }
 
     /** A fresh copy of a placed order, as the store would give it each time it is read. */

@@ -34,6 +34,7 @@ what arrived. The registry says, **when you ask**, how much of an order has arri
 | retrieve | `GET /it-procurement/v1/{id}/retrieve` (judged now) |
 | promises/retrieve | `GET /it-procurement/v1/promises/retrieve?changedWithinDays=&limit=` (the promises contract, ADR-035: every broken promise and every one that changed lately, each with `verdict`, a fixed `code` when broken, `status` and `changedAt`) |
 | retrieve (collection) | `GET /it-procurement/v1/retrieve?status=&vendorId=&currency=&fulfilment=&late=&changedWithinDays=&limit=` (newest first, 100 unless asked, at most 500; `changedWithinDays` 1 to 365 keeps the orders last changed within that many days) |
+| summary/retrieve | `GET /it-procurement/v1/summary/retrieve` (`total`, `byStatus` and how many are `late` now; every order is counted, by the store) |
 | update | `PUT /it-procurement/v1/{id}/update` `{"vendorId":"<uuid>","expectedOn":null,"lines":[...]}` (a draft only; all the lines again) |
 | control/submit | `PUT /it-procurement/v1/{id}/control/submit` (DRAFT -> PENDING_APPROVAL; files the approval against the policy of the band the total falls in, 502 when none does) |
 | band/initiate | `POST /it-procurement/v1/band/initiate` `{"currency":"BRL","fromAmount":0,"policyId":"<uuid>"}` (201; 400 when the approval service does not know the policy, 502 when it cannot be reached; two active bands of a currency cannot start at the same amount: 409) |

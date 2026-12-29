@@ -7,6 +7,7 @@ import com.mongodb.WriteError;
 import com.mongodb.client.model.UpdateOptions;
 import com.mongodb.client.result.InsertOneResult;
 import com.mongodb.client.result.UpdateResult;
+import com.mongodb.reactivestreams.client.AggregatePublisher;
 import com.mongodb.reactivestreams.client.FindPublisher;
 import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
@@ -20,9 +21,11 @@ import com.thinklab.domain.model.PurchaseOrder.Category;
 import com.thinklab.domain.model.PurchaseOrder.NewLine;
 import com.thinklab.domain.model.PurchaseOrder.Receipt;
 import com.thinklab.domain.model.PurchaseOrder.Status;
+import com.thinklab.domain.model.PurchaseOrderCounts;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument.PurchaseOrderPersistenceMapper;
 import org.bson.BsonDocument;
+import org.bson.Document;
 import org.bson.UuidRepresentation;
 import org.bson.codecs.configuration.CodecRegistries;
 import org.bson.BsonObjectId;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.reactivestreams.Subscriber;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -41,6 +45,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,6 +54,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -200,6 +207,25 @@ class PurchaseOrderMongoAdapterTest {
         assertTrue(full.contains("status") && full.contains("vendorId") && full.contains("currency") && full.contains("$lt") && full.contains(TODAY.toString()) && full.contains("$gte") && full.contains("updatedAt"));
         verify(publisher).limit(5);
         verify(publisher).limit(7);
+    }
+
+    @Test
+    @DisplayName("count reads the groups the store made, whatever kind of number it answers, and none is zero")
+    void count() {
+        AggregatePublisher<Document> groups = mock(AggregatePublisher.class);
+        when(collection.aggregate(anyList(), eq(Document.class))).thenReturn(groups);
+        doAnswer(call -> {
+            Flux.just(new Document("_id", "ORDERED").append("orders", 4).append("late", 2), new Document("_id", "DRAFT").append("orders", 1L).append("late", 0))
+                    .subscribe(call.<Subscriber<Document>>getArgument(0));
+            return null;
+        }).doAnswer(call -> {
+            Flux.<Document>empty().subscribe(call.<Subscriber<Document>>getArgument(0));
+            return null;
+        }).when(groups).subscribe(any());
+        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(client, URI);
+
+        StepVerifier.create(adapter.count(tenant, TODAY)).expectNext(new PurchaseOrderCounts(Map.of(Status.ORDERED, 4L, Status.DRAFT, 1L), 2)).verifyComplete();
+        StepVerifier.create(adapter.count(tenant, TODAY)).expectNext(new PurchaseOrderCounts(Map.of(), 0)).verifyComplete();
     }
 
     @Test

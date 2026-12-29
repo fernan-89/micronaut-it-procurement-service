@@ -1224,6 +1224,42 @@
               "script": {
                 "exec": [
                   "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('One cancelled, one draft, none late', () => pm.expect(pm.response.json()).to.eql({ total: 2, byStatus: { CANCELLED: 1, DRAFT: 1 }, late: 0 }));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Summary: both orders are counted by status, and none is late",
+          "request": {
+            "header": [
+              {
+                "key": "X-Tenant-Id",
+                "value": "{{poOrganisationId}}"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "it-procurement",
+                "v1",
+                "summary",
+                "retrieve"
+              ],
+              "raw": "{{base_url}}/it-procurement/v1/summary/retrieve"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
                   "const json = pm.response.json();",
                   "pm.test('Ours is there, once, with a verdict and no code unless broken', () => {",
                   "    const ours = json.filter((x) => x.id === pm.environment.get('orderId'));",
@@ -1648,6 +1684,50 @@
                 "retrieve"
               ],
               "raw": "{{base_url}}/it-procurement/v1/promises/retrieve"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "const json = pm.response.json();",
+                  "pm.test('RFC 7807 error_code is ERR-PRC-00403', () => {",
+                  "    pm.expect(json.status).to.eql(403);",
+                  "    pm.expect(json.error_code).to.eql('ERR-PRC-00403');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "A REQUESTER cannot read the summary (403)",
+          "request": {
+            "header": [
+              {
+                "key": "X-Tenant-Id",
+                "value": "{{poOrganisationId}}"
+              },
+              {
+                "key": "X-Role",
+                "value": "REQUESTER"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "it-procurement",
+                "v1",
+                "summary",
+                "retrieve"
+              ],
+              "raw": "{{base_url}}/it-procurement/v1/summary/retrieve"
             }
           }
         }
