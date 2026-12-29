@@ -6,7 +6,7 @@ import com.thinklab.application.dto.request.InitiatePurchaseOrderRequest;
 import com.thinklab.application.dto.request.ReceiveRequest;
 import com.thinklab.application.dto.request.UpdatePurchaseOrderRequest;
 import com.thinklab.application.dto.response.ApprovalBandResponse;
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.application.dto.response.AuditEntryResponse;
 import com.thinklab.application.dto.response.PurchaseOrderResponse;
 import com.thinklab.application.dto.response.ReceiptResponse;

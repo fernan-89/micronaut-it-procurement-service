@@ -18,7 +18,7 @@ import com.thinklab.application.usecase.InitiatePurchaseOrderUseCase;
 import com.thinklab.application.usecase.ReportReceiptUseCase;
 import com.thinklab.application.usecase.ReportReceiptUseCase.Reported;
 import com.thinklab.application.usecase.RetrievePromisesUseCase;
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.application.usecase.RetrievePurchaseOrderTrailsUseCase;
 import com.thinklab.application.usecase.RetrievePurchaseOrderUseCase;
 import com.thinklab.application.usecase.RetrievePurchaseOrdersUseCase;

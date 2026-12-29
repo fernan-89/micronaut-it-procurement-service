@@ -1,5 +1,6 @@
 package com.thinklab.domain.model;
 
+import com.thinklab.kit.promises.Promise;
 import com.thinklab.domain.exception.InvalidPurchaseOrderStatusException;
 import com.thinklab.domain.model.Money.Currency;
 
