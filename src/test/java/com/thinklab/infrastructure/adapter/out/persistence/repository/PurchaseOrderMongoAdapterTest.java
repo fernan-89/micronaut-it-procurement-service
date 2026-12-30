@@ -24,6 +24,7 @@ import com.thinklab.domain.model.PurchaseOrder.Status;
 import com.thinklab.domain.model.PurchaseOrderCounts;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument.PurchaseOrderPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.Document;
 import org.bson.UuidRepresentation;
@@ -79,7 +80,6 @@ class PurchaseOrderMongoAdapterTest {
         MongoDatabase database = mock(MongoDatabase.class);
         collection = mock(MongoCollection.class);
         when(client.getDatabase("po_test")).thenReturn(database);
-        when(client.getDatabase("thinklab_it_procurement_db")).thenReturn(database);
         when(database.getCollection("purchase_orders", PurchaseOrderDocument.class)).thenReturn(collection);
         when(collection.withCodecRegistry(any())).thenReturn(collection);
     }
@@ -162,17 +162,16 @@ class PurchaseOrderMongoAdapterTest {
     }
 
     @Test
-    @DisplayName("create answers the order; a duplicate key is a DuplicatePurchaseOrderException and any other error passes through; the URI may omit the database and must not be null")
+    @DisplayName("create answers the order; a duplicate key is a DuplicatePurchaseOrderException and any other error passes through")
     void create() {
         PurchaseOrder order = draft();
         when(collection.insertOne(any(PurchaseOrderDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))),
                 Mono.error(writeError(11000)), Mono.error(writeError(1)));
-        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(client, "mongodb://localhost:27017");
+        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(order)).expectNext(order).verifyComplete();
         StepVerifier.create(adapter.create(order)).expectError(DuplicatePurchaseOrderException.class).verify();
         StepVerifier.create(adapter.create(order)).expectError(MongoWriteException.class).verify();
-        assertThrows(NullPointerException.class, () -> new PurchaseOrderMongoRepositoryAdapter(client, null));
     }
 
     @Test
@@ -180,7 +179,7 @@ class PurchaseOrderMongoAdapterTest {
     void findById() {
         PurchaseOrder order = draft();
         finds(order);
-        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(client, URI);
+        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.findById(order.getId(), tenant)).assertNext(found -> assertEquals(order.getId(), found.getId())).verifyComplete();
 
@@ -194,7 +193,7 @@ class PurchaseOrderMongoAdapterTest {
     void list() {
         PurchaseOrder order = draft();
         FindPublisher<PurchaseOrderDocument> publisher = finds(order);
-        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(client, URI);
+        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.findAll(tenant, null, null, null, null, 5)).expectNextCount(1).verifyComplete();
         StepVerifier.create(adapter.findAll(tenant, Status.ORDERED, order.getVendorId(), Currency.BRL, TODAY, NOW, 7)).expectNextCount(1).verifyComplete();
@@ -222,7 +221,7 @@ class PurchaseOrderMongoAdapterTest {
             Flux.<Document>empty().subscribe(call.<Subscriber<Document>>getArgument(0));
             return null;
         }).when(groups).subscribe(any());
-        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(client, URI);
+        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.count(tenant, TODAY)).expectNext(new PurchaseOrderCounts(Map.of(Status.ORDERED, 4L, Status.DRAFT, 1L), 2)).verifyComplete();
         StepVerifier.create(adapter.count(tenant, TODAY)).expectNext(new PurchaseOrderCounts(Map.of(), 0)).verifyComplete();
@@ -234,7 +233,7 @@ class PurchaseOrderMongoAdapterTest {
         PurchaseOrder order = draft();
         AuditEntry entry = order.update(order.getVendorId(), List.of(new NewLine(Category.CLOUD, "RI", 1, 1)), null, TODAY, "buyer");
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)), Mono.just(UpdateResult.acknowledged(0, 0L, null)));
-        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(client, URI);
+        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.save(order, Status.DRAFT, entry)).verifyComplete();
         StepVerifier.create(adapter.save(order, Status.DRAFT, entry)).expectError(InvalidPurchaseOrderStatusException.class).verify();
@@ -256,7 +255,7 @@ class PurchaseOrderMongoAdapterTest {
         order.place("b", NOW);
         AuditEntry cancelled = order.cancel("buyer");
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)));
-        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(client, URI);
+        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.save(order, Status.ORDERED, cancelled)).verifyComplete();
         PurchaseOrder other = draft();
@@ -283,7 +282,7 @@ class PurchaseOrderMongoAdapterTest {
         Receipt receipt = new Receipt(2, "DN-9", 3, NOW, "dock");
         AuditEntry entry = new AuditEntry(NOW, "RECEIVED", "dock", Status.ORDERED, Status.ORDERED, "3 of line 2");
         when(collection.updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class))).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)), Mono.just(UpdateResult.acknowledged(0, 0L, null)));
-        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(client, URI);
+        PurchaseOrderMongoRepositoryAdapter adapter = new PurchaseOrderMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.receive(id, tenant, receipt, entry)).expectNext(true).verifyComplete();
         StepVerifier.create(adapter.receive(id, tenant, receipt, entry)).expectNext(false).verifyComplete();

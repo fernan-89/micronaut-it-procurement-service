@@ -14,6 +14,7 @@ import com.thinklab.domain.model.ApprovalBand;
 import com.thinklab.domain.model.Money.Currency;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.ApprovalBandDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.ApprovalBandDocument.ApprovalBandPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
@@ -58,7 +59,6 @@ class ApprovalBandMongoAdapterTest {
         MongoDatabase database = mock(MongoDatabase.class);
         collection = mock(MongoCollection.class);
         when(client.getDatabase("po_test")).thenReturn(database);
-        when(client.getDatabase("thinklab_it_procurement_db")).thenReturn(database);
         when(database.getCollection("approval_bands", ApprovalBandDocument.class)).thenReturn(collection);
         when(collection.withCodecRegistry(any())).thenReturn(collection);
     }
@@ -118,17 +118,16 @@ class ApprovalBandMongoAdapterTest {
     }
 
     @Test
-    @DisplayName("create answers the band; a duplicate key is a DuplicateApprovalBandException and any other error passes through; the URI may omit the database and must not be null")
+    @DisplayName("create answers the band; a duplicate key is a DuplicateApprovalBandException and any other error passes through")
     void create() {
         ApprovalBand band = band();
         when(collection.insertOne(any(ApprovalBandDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))),
                 Mono.error(writeError(11000)), Mono.error(writeError(1)));
-        ApprovalBandMongoRepositoryAdapter adapter = new ApprovalBandMongoRepositoryAdapter(client, "mongodb://localhost:27017");
+        ApprovalBandMongoRepositoryAdapter adapter = new ApprovalBandMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(band)).expectNext(band).verifyComplete();
         StepVerifier.create(adapter.create(band)).expectError(DuplicateApprovalBandException.class).verify();
         StepVerifier.create(adapter.create(band)).expectError(MongoWriteException.class).verify();
-        assertThrows(NullPointerException.class, () -> new ApprovalBandMongoRepositoryAdapter(client, null));
     }
 
     @Test
@@ -137,7 +136,7 @@ class ApprovalBandMongoAdapterTest {
         ApprovalBand band = band();
         finds(band);
 
-        StepVerifier.create(new ApprovalBandMongoRepositoryAdapter(client, URI).findById(band.getId(), tenant)).assertNext(found -> assertEquals(band.getId(), found.getId())).verifyComplete();
+        StepVerifier.create(new ApprovalBandMongoRepositoryAdapter(new ServiceDatabase(client, URI)).findById(band.getId(), tenant)).assertNext(found -> assertEquals(band.getId(), found.getId())).verifyComplete();
 
         ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
         verify(collection).find(filter.capture());
@@ -149,7 +148,7 @@ class ApprovalBandMongoAdapterTest {
     void findActive() {
         ApprovalBand band = band();
         FindPublisher<ApprovalBandDocument> publisher = finds(band);
-        ApprovalBandMongoRepositoryAdapter adapter = new ApprovalBandMongoRepositoryAdapter(client, URI);
+        ApprovalBandMongoRepositoryAdapter adapter = new ApprovalBandMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.findActive(tenant, null)).expectNextCount(1).verifyComplete();
         StepVerifier.create(adapter.findActive(tenant, Currency.BRL)).expectNextCount(1).verifyComplete();
@@ -166,7 +165,7 @@ class ApprovalBandMongoAdapterTest {
     @DisplayName("a retirement is one update guarded on the id, the organisation and the band still being active; it answers whether it was applied")
     void retire() {
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)), Mono.just(UpdateResult.acknowledged(0, 0L, null)));
-        ApprovalBandMongoRepositoryAdapter adapter = new ApprovalBandMongoRepositoryAdapter(client, URI);
+        ApprovalBandMongoRepositoryAdapter adapter = new ApprovalBandMongoRepositoryAdapter(new ServiceDatabase(client, URI));
         UUID id = UUID.randomUUID();
 
         StepVerifier.create(adapter.retire(id, tenant, "admin", NOW)).expectNext(true).verifyComplete();
