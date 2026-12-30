@@ -1,15 +1,11 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
-import com.mongodb.ConnectionString;
-import com.mongodb.MongoClientSettings;
-import com.mongodb.MongoWriteException;
 import com.mongodb.client.model.Accumulators;
 import com.mongodb.client.model.Aggregates;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.UpdateOptions;
 import com.mongodb.client.model.Updates;
-import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.exception.DuplicatePurchaseOrderException;
 import com.thinklab.domain.exception.InvalidPurchaseOrderStatusException;
@@ -25,12 +21,10 @@ import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderD
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument.LineDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument.PurchaseOrderPersistenceMapper;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument.ReceiptDocument;
-import io.micronaut.context.annotation.Property;
+import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.ServiceDatabase;
 import jakarta.inject.Singleton;
 import org.bson.Document;
-import org.bson.codecs.configuration.CodecRegistries;
-import org.bson.codecs.configuration.CodecRegistry;
-import org.bson.codecs.pojo.PojoCodecProvider;
 import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +38,6 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -58,29 +51,19 @@ import java.util.stream.Collectors;
 public class PurchaseOrderMongoRepositoryAdapter implements PurchaseOrderRepository {
 
     private static final Logger log = LoggerFactory.getLogger(PurchaseOrderMongoRepositoryAdapter.class);
-    static final String DEFAULT_DATABASE = "thinklab_it_procurement_db";
     static final String COLLECTION_NAME = "purchase_orders";
-    static final int DUPLICATE_KEY = 11000;
     private static final String FIELD_ID = "_id";
     private static final String FIELD_ORGANISATION = "organisationId";
     private static final String FIELD_STATUS = "status";
 
-    private static final CodecRegistry POJO_CODEC_REGISTRY = CodecRegistries.fromRegistries(
-            MongoClientSettings.getDefaultCodecRegistry(),
-            CodecRegistries.fromProviders(PojoCodecProvider.builder().automatic(true).build())
-    );
+    private final ServiceDatabase database;
 
-    private final MongoClient mongoClient;
-    private final String database;
-
-    public PurchaseOrderMongoRepositoryAdapter(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this.mongoClient = mongoClient;
-        String configured = new ConnectionString(Objects.requireNonNull(mongoUri, "mongodb.uri cannot be null.")).getDatabase();
-        this.database = configured != null ? configured : DEFAULT_DATABASE;
+    public PurchaseOrderMongoRepositoryAdapter(ServiceDatabase database) {
+        this.database = database;
     }
 
     private MongoCollection<PurchaseOrderDocument> getCollection() {
-        return mongoClient.getDatabase(database).getCollection(COLLECTION_NAME, PurchaseOrderDocument.class).withCodecRegistry(POJO_CODEC_REGISTRY);
+        return database.collection(COLLECTION_NAME, PurchaseOrderDocument.class);
     }
 
     @Override
@@ -88,8 +71,7 @@ public class PurchaseOrderMongoRepositoryAdapter implements PurchaseOrderReposit
         log.debug("[PERSISTENCE] Create for PurchaseOrder Aggregate: {}", order.getId());
         return Mono.from(getCollection().insertOne(PurchaseOrderPersistenceMapper.toDocument(order)))
                 .map(result -> order)
-                .onErrorMap(MongoWriteException.class, error -> error.getError().getCode() == DUPLICATE_KEY
-                        ? new DuplicatePurchaseOrderException("A purchase order with the reference '" + order.getReference() + "' already exists in this organisation.") : error);
+                .onErrorMap(MongoFailures::isDuplicateKey, error -> new DuplicatePurchaseOrderException("A purchase order with the reference '" + order.getReference() + "' already exists in this organisation."));
     }
 
     @Override
