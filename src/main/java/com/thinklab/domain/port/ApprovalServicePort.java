@@ -18,7 +18,8 @@ public interface ApprovalServicePort {
 
     /**
      * Whether the approval policy exists, looked up in the tenant of the band that names it (ADR-036). False when the approval service says there is none;
-     * an approval service that cannot be reached or answers anything else is {@link com.thinklab.domain.exception.ApprovalUnavailableException}, never a false.
+     * an approval service that is down is the kit's {@code DependencyUnavailableException}, and one that answers anything else is
+     * {@link com.thinklab.domain.exception.ApprovalUnavailableException}, never a false.
      */
     Mono<Boolean> policyExists(UUID organisationId, UUID policyId);
 

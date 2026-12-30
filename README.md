@@ -37,7 +37,7 @@ what arrived. The registry says, **when you ask**, how much of an order has arri
 | summary/retrieve | `GET /it-procurement/v1/summary/retrieve` (`total`, `byStatus` and how many are `late` now; every order is counted, by the store) |
 | update | `PUT /it-procurement/v1/{id}/update` `{"vendorId":"<uuid>","expectedOn":null,"lines":[...]}` (a draft only; all the lines again) |
 | control/submit | `PUT /it-procurement/v1/{id}/control/submit` (DRAFT -> PENDING_APPROVAL; files the approval against the policy of the band the total falls in, 502 when none does) |
-| band/initiate | `POST /it-procurement/v1/band/initiate` `{"currency":"BRL","fromAmount":0,"policyId":"<uuid>"}` (201; 400 when the approval service does not know the policy, 502 when it cannot be reached; two active bands of a currency cannot start at the same amount: 409) |
+| band/initiate | `POST /it-procurement/v1/band/initiate` `{"currency":"BRL","fromAmount":0,"policyId":"<uuid>"}` (201; 400 when the approval service does not know the policy, 503 when it does not answer; two active bands of a currency cannot start at the same amount: 409) |
 | band/retrieve | `GET /it-procurement/v1/band/retrieve?currency=` (the active bands, lowest bound first) |
 | band/{id}/control/retire | `PUT /it-procurement/v1/band/{id}/control/retire` (final; 409 when it is not active; its lower bound can be used again) |
 | approval/capture | `PUT /it-procurement/v1/{id}/approval/capture` `{"approverId":"<uuid>","outcome":"APPROVE"}` (answers the order after the decision) |
@@ -61,7 +61,8 @@ receipt: a fact (line, delivery reference, quantity), idempotent, never edited
 | `ERR-PRC-00403` | 403 | A REQUESTER used procurement (ADR-034) |
 | `ERR-PRC-00404` | 404 | No such order in the organisation |
 | `ERR-PRC-00409` | 409 | A reference already used; an illegal transition; a receipt over what is left; a delivery reference reused with another quantity; a decision the approval service refused |
-| `ERR-PRC-00502` | 502 | The approval service could not be reached or refused, or no approval band covers the order's total (ADR-032, ADR-036) |
+| `ERR-PRC-00502` | 502 | The approval service refused, or no approval band covers the order's total (ADR-032, ADR-036) |
+| `ERR-DEPENDENCY-00503` | 503 | The approval service, another service or the database is not answering; try again (`Retry-After`) |
 | `ERR-VALIDATION-00400` | 400 | A value outside a list, an identifier that does not match, a price with three decimals, a bad day |
 
 ## Run, test, configure
