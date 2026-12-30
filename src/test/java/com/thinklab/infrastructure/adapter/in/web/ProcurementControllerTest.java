@@ -11,6 +11,7 @@ import com.thinklab.application.dto.request.ReceiveRequest;
 import com.thinklab.application.dto.request.UpdatePurchaseOrderRequest;
 import com.thinklab.application.dto.response.AuditEntryResponse;
 import com.thinklab.application.dto.response.PurchaseOrderResponse;
+import com.thinklab.application.dto.response.PurchaseOrderSummaryResponse;
 import com.thinklab.application.dto.response.ReceiptResponse;
 import com.thinklab.application.usecase.CaptureApprovalDecisionUseCase;
 import com.thinklab.application.usecase.ControlPurchaseOrderUseCase;
@@ -19,6 +20,7 @@ import com.thinklab.application.usecase.ReportReceiptUseCase;
 import com.thinklab.application.usecase.ReportReceiptUseCase.Reported;
 import com.thinklab.application.usecase.RetrievePromisesUseCase;
 import com.thinklab.kit.promises.PromiseResponse;
+import com.thinklab.application.usecase.RetrievePurchaseOrderSummaryUseCase;
 import com.thinklab.application.usecase.RetrievePurchaseOrderTrailsUseCase;
 import com.thinklab.application.usecase.RetrievePurchaseOrderUseCase;
 import com.thinklab.application.usecase.RetrievePurchaseOrdersUseCase;
@@ -41,6 +43,7 @@ import reactor.test.StepVerifier;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,9 +73,10 @@ class ProcurementControllerTest {
     @Mock private InitiateApprovalBandUseCase initiateBand;
     @Mock private RetrieveApprovalBandsUseCase retrieveBands;
     @Mock private RetireApprovalBandUseCase retireBand;
+    @Mock private RetrievePurchaseOrderSummaryUseCase retrieveSummary;
 
     private ProcurementController controller() {
-        return new ProcurementController(initiate, retrieveOne, retrieveAll, update, submit, captureDecision, control, receive, trails, retrievePromises, initiateBand, retrieveBands, retireBand);
+        return new ProcurementController(initiate, retrieveOne, retrieveAll, update, submit, captureDecision, control, receive, trails, retrievePromises, initiateBand, retrieveBands, retireBand, retrieveSummary);
     }
 
     private PurchaseOrderResponse response() {
@@ -124,6 +128,15 @@ class ProcurementControllerTest {
         StepVerifier.create(controller().receive(id, tenantHeader, EXECUTOR, ROLE, request)).assertNext(r -> assertEquals(HttpStatus.OK, r.getStatus())).verifyComplete();
         StepVerifier.create(controller().receipts(id, tenantHeader, ROLE)).assertNext(l -> assertEquals(1, l.size())).verifyComplete();
         StepVerifier.create(controller().auditLog(id, tenantHeader, ROLE)).assertNext(l -> assertEquals(1, l.size())).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("the summary passes the tenant and the role")
+    void summary() {
+        PurchaseOrderSummaryResponse counted = new PurchaseOrderSummaryResponse(3, Map.of("DRAFT", 1L, "ORDERED", 2L), 1);
+        when(retrieveSummary.execute(tenant, ROLE)).thenReturn(Mono.just(counted));
+
+        StepVerifier.create(controller().summary(tenantHeader, ROLE)).expectNext(counted).verifyComplete();
     }
 
     @Test

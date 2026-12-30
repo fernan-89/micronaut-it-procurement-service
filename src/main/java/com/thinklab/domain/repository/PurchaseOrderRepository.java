@@ -2,6 +2,7 @@ package com.thinklab.domain.repository;
 
 import com.thinklab.domain.model.Money.Currency;
 import com.thinklab.domain.model.PurchaseOrder;
+import com.thinklab.domain.model.PurchaseOrderCounts;
 import com.thinklab.domain.model.PurchaseOrder.AuditEntry;
 import com.thinklab.domain.model.PurchaseOrder.Receipt;
 import com.thinklab.domain.model.PurchaseOrder.Status;
@@ -30,6 +31,12 @@ public interface PurchaseOrderRepository {
     default Flux<PurchaseOrder> findAll(UUID organisationId, Status status, UUID vendorId, Currency currency, LocalDate expectedBefore, int limit) {
         return findAll(organisationId, status, vendorId, currency, expectedBefore, null, limit);
     }
+
+    /**
+     * Every order of the tenant, counted by status, and the late ones: placed, with something still to arrive and an expected delivery before {@code today}, as
+     * {@link PurchaseOrder#assess} judges it.
+     */
+    Mono<PurchaseOrderCounts> count(UUID organisationId, LocalDate today);
 
     /**
      * Saves the change of status, the approval request and the moment of the order, guarded on the status loaded; the lines are written only for a draft (once placed,

@@ -14,6 +14,7 @@ import com.thinklab.domain.model.PurchaseOrder.Category;
 import com.thinklab.domain.model.PurchaseOrder.NewLine;
 import com.thinklab.domain.model.PurchaseOrder.Received;
 import com.thinklab.domain.model.PurchaseOrder.Status;
+import com.thinklab.domain.model.PurchaseOrderCounts;
 import com.thinklab.domain.repository.PurchaseOrderRepository;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
@@ -213,6 +214,35 @@ class ProcurementPersistenceIT implements TestPropertyProvider {
         assertEquals(2, orders.findAll(org, null, null, null, null, Instant.now().minusSeconds(3600), 50).count().block());
         assertEquals(0, orders.findAll(org, null, null, null, null, Instant.now().plusSeconds(3600), 50).count().block());
     }
+
+    @Test
+    @DisplayName("the counts are of every order of the tenant by status, and late is what the domain judges: placed, something still to arrive, the day gone by")
+    void count() {
+        UUID org = UUID.randomUUID();
+        orders.create(draft(org, "PO-C1", 1)).block();
+        placed(org, "PO-C2", 5);
+        PurchaseOrder complete = placed(org, "PO-C3", 1);
+        for (NewReceipt all : List.of(new NewReceipt(1, 1), new NewReceipt(2, 3))) {
+            Received received = orders.findById(complete.getId(), org).block().receive(all.line(), "DN-" + all.line(), all.quantity(), "dock", NOW);
+            orders.receive(complete.getId(), org, received.receipt(), received.entry()).block();
+        }
+        PurchaseOrder noDay = PurchaseOrder.createNew(UUID.randomUUID(), org, "PO-C4", UUID.randomUUID(), UUID.randomUUID(), Currency.BRL,
+                List.of(new NewLine(Category.HARDWARE, "LAP-14", 1, 1)), null, TODAY, "buyer");
+        orders.create(noDay).block();
+        orders.save(noDay, Status.DRAFT, noDay.submit(UUID.randomUUID(), "buyer")).block();
+        orders.save(noDay, Status.PENDING_APPROVAL, noDay.approve("cab")).block();
+        orders.save(noDay, Status.APPROVED, noDay.place("buyer", NOW)).block();
+        orders.create(draft(UUID.randomUUID(), "PO-C1", 1)).block();
+        Map<Status, Long> byStatus = Map.of(Status.DRAFT, 1L, Status.ORDERED, 3L);
+
+        // Expected on the thirtieth day: late from the day after, and only the one with something to arrive and a day.
+        assertEquals(new PurchaseOrderCounts(byStatus, 0), orders.count(org, TODAY.plusDays(30)).block());
+        assertEquals(new PurchaseOrderCounts(byStatus, 1), orders.count(org, TODAY.plusDays(31)).block());
+        assertEquals(1, orders.findAll(org, Status.ORDERED, null, null, null, 50).filter(order -> order.assess(TODAY.plusDays(31)).late()).count().block());
+        assertEquals(new PurchaseOrderCounts(Map.of(), 0), orders.count(UUID.randomUUID(), TODAY).block());
+    }
+
+    private record NewReceipt(int line, int quantity) {}
 
     @Test
     @DisplayName("the unique reference and the list index exist")

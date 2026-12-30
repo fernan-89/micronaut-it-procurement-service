@@ -3,6 +3,8 @@ package com.thinklab.infrastructure.adapter.out.persistence.repository;
 import com.mongodb.ConnectionString;
 import com.mongodb.MongoClientSettings;
 import com.mongodb.MongoWriteException;
+import com.mongodb.client.model.Accumulators;
+import com.mongodb.client.model.Aggregates;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.UpdateOptions;
@@ -16,6 +18,7 @@ import com.thinklab.domain.model.PurchaseOrder;
 import com.thinklab.domain.model.PurchaseOrder.AuditEntry;
 import com.thinklab.domain.model.PurchaseOrder.Receipt;
 import com.thinklab.domain.model.PurchaseOrder.Status;
+import com.thinklab.domain.model.PurchaseOrderCounts;
 import com.thinklab.domain.repository.PurchaseOrderRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument.AuditEntryDocument;
@@ -24,6 +27,7 @@ import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderD
 import com.thinklab.infrastructure.adapter.out.persistence.entity.PurchaseOrderDocument.ReceiptDocument;
 import io.micronaut.context.annotation.Property;
 import jakarta.inject.Singleton;
+import org.bson.Document;
 import org.bson.codecs.configuration.CodecRegistries;
 import org.bson.codecs.configuration.CodecRegistry;
 import org.bson.codecs.pojo.PojoCodecProvider;
@@ -36,7 +40,10 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -111,6 +118,25 @@ public class PurchaseOrderMongoRepositoryAdapter implements PurchaseOrderReposit
             filters.add(Filters.gte("updatedAt", changedSince));
         }
         return Flux.from(getCollection().find(Filters.and(filters)).sort(Sorts.descending("createdAt")).limit(limit)).map(PurchaseOrderPersistenceMapper::toDomain);
+    }
+
+    @Override
+    public Mono<PurchaseOrderCounts> count(UUID organisationId, LocalDate today) {
+        // An order with no expected day has null there, which the store sorts before every day: it is asked to be after null too.
+        Document late = new Document("$and", List.of(
+                new Document("$eq", List.of("$" + FIELD_STATUS, Status.ORDERED.name())),
+                new Document("$gt", Arrays.asList("$expectedOn", null)),
+                new Document("$lt", List.of("$expectedOn", today.toString())),
+                new Document("$gt", List.of(new Document("$sum", "$lines.remaining"), 0))));
+        return Flux.from(getCollection().aggregate(List.of(
+                        Aggregates.match(Filters.eq(FIELD_ORGANISATION, organisationId)),
+                        Aggregates.group("$" + FIELD_STATUS, Accumulators.sum("orders", 1), Accumulators.sum("late", new Document("$cond", List.of(late, 1, 0))))), Document.class))
+                .collectList()
+                .map(groups -> {
+                    Map<Status, Long> byStatus = new EnumMap<>(Status.class);
+                    groups.forEach(group -> byStatus.put(Status.valueOf(group.getString(FIELD_ID)), group.get("orders", Number.class).longValue()));
+                    return new PurchaseOrderCounts(byStatus, groups.stream().mapToLong(group -> group.get("late", Number.class).longValue()).sum());
+                });
     }
 
     @Override
