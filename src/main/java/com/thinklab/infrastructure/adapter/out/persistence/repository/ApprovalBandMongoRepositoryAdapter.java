@@ -1,12 +1,8 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
-import com.mongodb.ConnectionString;
-import com.mongodb.MongoClientSettings;
-import com.mongodb.MongoWriteException;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.Updates;
-import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.exception.DuplicateApprovalBandException;
 import com.thinklab.domain.model.ApprovalBand;
@@ -16,11 +12,9 @@ import com.thinklab.domain.model.Money.Currency;
 import com.thinklab.domain.repository.ApprovalBandRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.ApprovalBandDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.ApprovalBandDocument.ApprovalBandPersistenceMapper;
-import io.micronaut.context.annotation.Property;
+import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.ServiceDatabase;
 import jakarta.inject.Singleton;
-import org.bson.codecs.configuration.CodecRegistries;
-import org.bson.codecs.configuration.CodecRegistry;
-import org.bson.codecs.pojo.PojoCodecProvider;
 import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +24,6 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -47,22 +40,14 @@ public class ApprovalBandMongoRepositoryAdapter implements ApprovalBandRepositor
     private static final String FIELD_ORGANISATION = "organisationId";
     private static final String FIELD_STATUS = "status";
 
-    private static final CodecRegistry POJO_CODEC_REGISTRY = CodecRegistries.fromRegistries(
-            MongoClientSettings.getDefaultCodecRegistry(),
-            CodecRegistries.fromProviders(PojoCodecProvider.builder().automatic(true).build())
-    );
+    private final ServiceDatabase database;
 
-    private final MongoClient mongoClient;
-    private final String database;
-
-    public ApprovalBandMongoRepositoryAdapter(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this.mongoClient = mongoClient;
-        String configured = new ConnectionString(Objects.requireNonNull(mongoUri, "mongodb.uri cannot be null.")).getDatabase();
-        this.database = configured != null ? configured : PurchaseOrderMongoRepositoryAdapter.DEFAULT_DATABASE;
+    public ApprovalBandMongoRepositoryAdapter(ServiceDatabase database) {
+        this.database = database;
     }
 
     private MongoCollection<ApprovalBandDocument> getCollection() {
-        return mongoClient.getDatabase(database).getCollection(COLLECTION_NAME, ApprovalBandDocument.class).withCodecRegistry(POJO_CODEC_REGISTRY);
+        return database.collection(COLLECTION_NAME, ApprovalBandDocument.class);
     }
 
     @Override
@@ -70,9 +55,8 @@ public class ApprovalBandMongoRepositoryAdapter implements ApprovalBandRepositor
         log.debug("[PERSISTENCE] Create for ApprovalBand Aggregate: {}", band.getId());
         return Mono.from(getCollection().insertOne(ApprovalBandPersistenceMapper.toDocument(band)))
                 .map(result -> band)
-                .onErrorMap(MongoWriteException.class, error -> error.getError().getCode() == PurchaseOrderMongoRepositoryAdapter.DUPLICATE_KEY
-                        ? new DuplicateApprovalBandException("An active " + band.getCurrency() + " approval band that starts at " + Money.toMajor(band.getFromMinor()) + " already exists in this organisation.")
-                        : error);
+                .onErrorMap(MongoFailures::isDuplicateKey, error -> new DuplicateApprovalBandException("An active " + band.getCurrency() + " approval band that starts at " + Money.toMajor(band.getFromMinor()) + " already exists in this organisation.")
+                       );
     }
 
     @Override
