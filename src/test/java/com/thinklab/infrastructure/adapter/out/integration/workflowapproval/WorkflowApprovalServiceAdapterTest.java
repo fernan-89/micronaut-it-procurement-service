@@ -7,8 +7,10 @@ import com.thinklab.domain.port.ApprovalServicePort.DecisionOutcome;
 import com.thinklab.infrastructure.adapter.out.integration.workflowapproval.WorkflowApprovalServiceAdapter.ApprovalRequestApiResponse;
 import com.thinklab.infrastructure.adapter.out.integration.workflowapproval.WorkflowApprovalServiceAdapter.CaptureDecisionApiRequest;
 import com.thinklab.infrastructure.adapter.out.integration.workflowapproval.WorkflowApprovalServiceAdapter.InitiateApprovalRequestApiRequest;
+import com.thinklab.kit.domain.DependencyUnavailableException;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.client.exceptions.HttpClientException;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -82,24 +84,29 @@ class WorkflowApprovalServiceAdapterTest {
     }
 
     @Test
-    @DisplayName("any other failure is the approval service being unavailable, with the status when there was one, and nothing of its answer")
+    @DisplayName("an approval service that is down is a dependency to try again (503), any other failure stays a 502 with the status when there was one, and nothing of its answer")
     void otherFailuresAreUnavailable() {
         Throwable status = WorkflowApprovalServiceAdapter.relayConflict(http(HttpStatus.INTERNAL_SERVER_ERROR, Map.of("detail", "secret-detail")));
+        Throwable refused = WorkflowApprovalServiceAdapter.relayConflict(http(HttpStatus.FORBIDDEN, Map.of("detail", "secret-detail")));
         Throwable plain = WorkflowApprovalServiceAdapter.unavailable(new IllegalStateException("secret-detail"));
 
-        assertInstanceOf(ApprovalUnavailableException.class, status);
-        assertTrue(status.getMessage().contains("HTTP 500"));
-        assertFalse(status.getMessage().contains("secret"));
+        assertInstanceOf(DependencyUnavailableException.class, status);
+        assertEquals("The approval service is not answering right now. Try again in a moment.", status.getMessage());
+        assertEquals("The approval service could not be reached or refused (HTTP 500).", status.getCause().getMessage());
+        assertNull(status.getCause().getCause());
+        assertInstanceOf(ApprovalUnavailableException.class, refused);
+        assertTrue(refused.getMessage().contains("HTTP 403"));
+        assertFalse(refused.getMessage().contains("secret"));
         assertEquals("The approval service could not be reached or refused.", plain.getMessage());
     }
 
     @Test
     @DisplayName("a failure while filing or deciding is mapped, never raw")
     void failuresAreMapped() {
-        when(client.initiate(any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("down")));
+        when(client.initiate(any(), any(), any())).thenReturn(Mono.error(new HttpClientException("down")));
         when(client.captureDecision(any(), any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("down")));
 
-        StepVerifier.create(adapter.initiateApprovalRequest(org, order, requester, policy, "buyer")).expectError(ApprovalUnavailableException.class).verify();
+        StepVerifier.create(adapter.initiateApprovalRequest(org, order, requester, policy, "buyer")).expectError(DependencyUnavailableException.class).verify();
         StepVerifier.create(adapter.captureDecision(UUID.randomUUID(), UUID.randomUUID(), DecisionOutcome.REJECT, "a")).expectError(ApprovalUnavailableException.class).verify();
     }
 
